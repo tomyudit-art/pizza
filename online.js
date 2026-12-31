@@ -26,16 +26,20 @@
   const clean = (t) => { let s = String(t).replace(/\s+/g, " ").trim().slice(0, 120); for (const w of BAD) s = s.replace(new RegExp(w === "זין" ? "(^|[^א-ת])זין(?![א-ת])" : w, "gi"), (m) => "*".repeat(m.length)); return s; };
   const personal = (t) => /(https?:|www\.|\.com|\.co\.|\.il|@)/i.test(t) || String(t).replace(/[\s().+\-_/]/g, "").match(/\d{7}/);
 
+  // In the open chat children do not swap contact details or ask for them.
+  const social = (t) => /(דיסקורד|אינסטה|אינסטגרם|טלגרם|סנאפ|ווטסאפ|וואטסאפ|וואצאפ|טיקטוק|פייסבוק|discord|insta|telegram|snap|whats|tiktok|facebook|איפה את[הי]? גר|בן כמה|בת כמה|הכתובת שלי|המספר שלי|מה המספר|בית ספר|תמונה שלך|אני גר ב|ניפגש)/i.test(t);
+  const nkey = (n) => String(n).toLowerCase().replace(/[.#$\[\]\/\s\u0000-\u001f]/g, "") || "x";
+
   // write a message and the sender's "last" stamp together: the rules allow one every 1.5 seconds
   async function post(path, msg) {
     const x = await start(), id = x.db.ref(ROOT + path).push().key;
     await x.db.ref(ROOT.slice(0, -1)).update({ [path + "/" + id]: { ...msg, u: x.uid, t: x.now }, ["last/" + x.uid]: x.now });
   }
-  async function watch(path, n, cb, err) {
+  async function watch(path, n, cb, err, days = 1) {
     const x = await start(), q = x.db.ref(ROOT + path).orderByChild("t").limitToLast(n), f = (s) => cb(vals(s), x.uid);
     q.on("value", f, err);
-    // messages are kept for one day
-    x.db.ref(ROOT + path).orderByChild("t").endAt(Date.now() - 864e5).limitToFirst(20).get().then((s) => s.forEach((c) => { c.ref.remove().catch(() => {}); })).catch(() => {});
+    // messages in the open chat are kept for one day, private ones for a week
+    x.db.ref(ROOT + path).orderByChild("t").endAt(Date.now() - 864e5 * days).limitToFirst(20).get().then((s) => s.forEach((c) => { c.ref.remove().catch(() => {}); })).catch(() => {});
     return () => q.off("value", f);
   }
   async function here(path, val) {
@@ -44,16 +48,37 @@
   }
 
   self.PIZZA_NET = {
-    start, clean, personal,
+    start, clean, personal, social,
     async save(row) { const x = await start(); await x.db.ref(ROOT + "scores/" + x.uid).set({ ...row, at: x.now }); return x.uid; },
     async mine() { const x = await start(); return (await x.db.ref(ROOT + "scores/" + x.uid).get()).val(); },
     async top() { const x = await start(), m = {}; for (const f of ["money", "k", "boss"]) for (const r of vals(await x.db.ref(ROOT + "scores").orderByChild(f).limitToLast(50).get())) m[r.id] = r; return { uid: x.uid, rows: Object.values(m) }; },
     async online(cb) { const x = await start(); await here("on", (y) => y.now); x.db.ref(ROOT + "on").limitToLast(500).on("value", (s) => cb(s.numChildren()), () => {}); },
-    quick: { send: (n, q) => post("quick", { n, q }), watch: (cb, err) => watch("quick", 40, cb, err) },
+    // the first player with a name keeps it, the next one gets a number
+    async claim(n) {
+      const x = await start(), base = clean(n).slice(0, 14).trim() || "שליח", root = base.replace(/ \d+$/, ""), all = (await x.db.ref(ROOT + "names").get()).val() || {}, mine = Object.keys(all).filter((k) => all[k] === x.uid);
+      for (let i = 1; i < 200; i++) {
+        const t = i === 1 ? base : root.slice(0, 13 - String(i).length).trim() + " " + i, k = nkey(t);
+        if (all[k] && all[k] !== x.uid) continue;
+        if (!all[k]) try { await x.db.ref(ROOT + "names/" + k).set(x.uid); } catch (e) { if ((await x.db.ref(ROOT + "names/" + k).get()).val()) continue; return base; }
+        for (const m of mine) if (m !== k) x.db.ref(ROOT + "names/" + m).remove().catch(() => {});
+        return t;
+      }
+      return base;
+    },
+    async renamed() { const x = await start(); return (await x.db.ref(ROOT + "rename/" + x.uid).get()).val() || ""; },
+    async renameDone() { const x = await start(); await x.db.ref(ROOT + "rename/" + x.uid).remove().catch(() => {}); },
+    async onRename(cb) { const x = await start(); x.db.ref(ROOT + "rename/" + x.uid).on("value", (s) => { if (s.val()) cb(); }, () => {}); },
+    all: {
+      send: (n, x) => post("all", { n, x }),
+      async watch(cb, fl, err) { const x = await start(), off = await watch("all", 60, cb, err), q = x.db.ref(ROOT + "flag"), f = (s) => fl(s.val()); q.on("value", f, () => {}); return () => { off(); q.off("value", f); }; }
+    },
+    async flag(id) { const x = await start(); await x.db.ref(ROOT + "flag/" + id + "/" + x.uid).set(true).catch(() => {}); },
     room: {
       code() { const a = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", r = crypto.getRandomValues(new Uint32Array(6)); return [...r].map((v) => a[v % a.length]).join(""); },
       send: (c, n, x) => post("rooms/" + c + "/msgs", { n, x }),
-      watch: (c, cb, err) => watch("rooms/" + c + "/msgs", 60, cb, err),
+      watch: (c, cb, err) => watch("rooms/" + c + "/msgs", 60, cb, err, 7),
+      async name(c) { const x = await start(); return (await x.db.ref(ROOT + "rooms/" + c + "/name").get()).val(); },
+      async setName(c, n) { const x = await start(); await x.db.ref(ROOT + "rooms/" + c + "/name").set(n); },
       async who(c, n, cb) { const off = await here("rooms/" + c + "/who", (y) => ({ n, t: y.now })), x = await start(), q = x.db.ref(ROOT + "rooms/" + c + "/who"), f = (s) => cb(vals(s)); q.on("value", f, () => {}); return () => { q.off("value", f); off(); }; }
     },
     async report(m, where) { const x = await start(); await x.db.ref(ROOT + "reports").push({ by: x.uid, u: m.u, n: String(m.n || "").slice(0, 14), x: String(m.x || "").slice(0, 120), w: where, t: x.now }); }
@@ -66,6 +91,7 @@
   const FLAG = "pizzaAdmin", mem = (v) => { try { if (v === undefined) return localStorage.getItem(FLAG); v ? localStorage.setItem(FLAG, "1") : localStorage.removeItem(FLAG); } catch (e) { return null; } };
   const isOwner = async () => { try { await A.db.ref(ROOT + "reports").limitToFirst(1).get(); return true; } catch (e) { return false; } };
   const aref = (p) => A.db.ref(ROOT + p);
+  const freeNames = async (id) => { const all = (await aref("names").get()).val() || {}; for (const k in all) if (all[k] === id) await aref("names/" + k).remove(); };
   self.PIZZA_NET.news = async (cb) => { const x = await start(); x.db.ref(ROOT + "news").on("value", (s) => cb(s.val()), () => {}); };
   // Gifts wait on the server. Taking one is a transaction, so two open tabs cannot both cash it.
   self.PIZZA_NET.gifts = async (take) => { const x = await start(); x.db.ref(ROOT + "gifts/" + x.uid).on("child_added", async (s) => { const g = s.val(); if (!g || take(0) === false) return; try { const r = await s.ref.transaction((v) => (v === null ? undefined : null)); if (r.committed) take(g.m); } catch (e) {} }, () => {}); };
@@ -77,12 +103,14 @@
     say: (t) => aref("news").set(t ? { x: t, t: firebase.database.ServerValue.TIMESTAMP } : null),
     reports: async () => vals(await aref("reports").limitToLast(50).get()).reverse(),
     delReport: (id) => aref("reports/" + id).remove(),
-    delScore: (id) => aref("scores/" + id).remove(),
-    async ban(id, n) { await aref("ban/" + id).set(String(n || "שליח").slice(0, 14)); await aref("scores/" + id).remove(); },
+    async delScore(id) { await aref("scores/" + id).remove(); await freeNames(id); },
+    async rename(id, n) { await aref("rename/" + id).set(n); await aref("scores/" + id + "/name").set(n); },
+    delMsg: (id) => aref("all/" + id).remove(),
+    async ban(id, n) { await aref("ban/" + id).set(String(n || "שליח").slice(0, 14)); await aref("scores/" + id).remove(); await freeNames(id); },
     give: (id, m) => aref("gifts/" + id).push({ m, t: firebase.database.ServerValue.TIMESTAMP }),
     unban: (id) => aref("ban/" + id).remove(),
     bans: async () => { const a = []; (await aref("ban").get()).forEach((c) => { a.push({ id: c.key, n: c.val() }); }); return a; },
-    async clearChat() { const a = []; (await aref("quick").get()).forEach((c) => { a.push(c.ref.remove()); }); await Promise.all(a); }
+    async clearChat() { const a = []; for (const p of ["quick", "all", "flag"]) (await aref(p).get()).forEach((c) => { a.push(c.ref.remove()); }); await Promise.all(a); }
   };
 
   // installing
