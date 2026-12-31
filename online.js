@@ -22,8 +22,13 @@
   const vals = (snap) => { const a = []; snap.forEach((c) => { a.push({ id: c.key, ...c.val() }); }); return a; };
 
   // Personal details and links never leave the device, bad words are starred out.
-  const BAD = ["זונה", "שרמוט", "כוס אמ", "כוסאמ", "כוסית", "בן זונ", "מניאק", "מזדיינ", "זין", "לזיין", "קקה", "מפגר", "הומו", "נאצי", "fuck", "shit", "bitch", "porn", "sex", "nigg", "cunt", "dick"];
-  const clean = (t) => { let s = String(t).replace(/\s+/g, " ").trim().slice(0, 120); for (const w of BAD) s = s.replace(new RegExp(w === "זין" ? "(^|[^א-ת])זין(?![א-ת])" : w, "gi"), (m) => "*".repeat(m.length)); return s; };
+  const BAD = ["(^|[^ת])זונה", "שרמוט", "כוס ?אמ(?![א-ת]{2})", "כוס ?אמא", "כוס ?אחו", "בן ?זונ", "בני ?זונ", "בת ?זונ", "מניאק", "מזדיינ", "מזדיין", "(^|[^א-ת])זין(?![א-ת])", "לזיין", "תזדיין", "קיבינימט", "קקה", "מפגר", "נאצי", "fuck", "shit", "bitch", "porn", "(^|[^a-z])sex", "nigg", "cunt", "(^|[^a-z])dick"].map((w) => new RegExp(w, "gi"));
+  const clean = (t) => { let s = String(t).replace(/\s+/g, " ").trim().slice(0, 120); for (const w of BAD) s = s.replace(w, (m, p) => { const k = typeof p === "string" ? p : ""; return k + "*".repeat(m.length - k.length); }); return s; };
+  // the same words with dots, spaces or stretched letters inside them
+  const HID = /שרמוט|כוסאמ|כוסאחות|בןזונ|בניזונ|מזדיין|מזדיינ|תזדיין|מניאק|קיבינימט|fuck|bitch|motherf/i;
+  const dirty = (t) => { const s = String(t || ""), j = s.toLowerCase().replace(/[^א-תa-z]/g, ""); return clean(s) !== s.replace(/\s+/g, " ").trim().slice(0, 120) || HID.test(j) || HID.test(j.replace(/(.)\1+/g, "$1")); };
+  // the AI sits on the game's own server; no answer in time means null, and the word list alone decides
+  const ask = async (p, b, ms) => { const c = new AbortController(), k = setTimeout(() => c.abort(), ms); try { const r = await fetch("https://pizza-boeret.pages.dev/api/" + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b), signal: c.signal }); if (!r.ok) return null; const v = await r.json(); return typeof v.ok === "boolean" ? v : null; } catch (e) { return null; } finally { clearTimeout(k); } };
   const personal = (t) => /(https?:|www\.|\.com|\.co\.|\.il|@)/i.test(t) || String(t).replace(/[\s().+\-_/]/g, "").match(/\d{7}/);
 
   // In the open chat children do not swap contact details or ask for them.
@@ -48,7 +53,8 @@
   }
 
   self.PIZZA_NET = {
-    start, clean, personal, social,
+    start, clean, personal, social, dirty,
+    check: (t, k) => ask("check", { t, k }, 5000), checkVoice: (d) => ask("voice", { d }, 12000),
     async save(row) { const x = await start(); await x.db.ref(ROOT + "scores/" + x.uid).set({ ...row, at: x.now }); return x.uid; },
     async mine() { const x = await start(); return (await x.db.ref(ROOT + "scores/" + x.uid).get()).val(); },
     async top() { const x = await start(), m = {}; for (const f of ["money", "k", "boss"]) for (const r of vals(await x.db.ref(ROOT + "scores").orderByChild(f).limitToLast(50).get())) m[r.id] = r; return { uid: x.uid, rows: Object.values(m) }; },
