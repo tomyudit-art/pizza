@@ -39,7 +39,7 @@
     const x = await start(), q = x.db.ref(ROOT + path).orderByChild("t").limitToLast(n), f = (s) => cb(vals(s), x.uid);
     q.on("value", f, err);
     // messages in the open chat are kept for one day, private ones for a week
-    x.db.ref(ROOT + path).orderByChild("t").endAt(Date.now() - 864e5 * days).limitToFirst(20).get().then((s) => s.forEach((c) => { c.ref.remove().catch(() => {}); })).catch(() => {});
+    x.db.ref(ROOT + path).orderByChild("t").endAt(Date.now() - 864e5 * days).limitToFirst(20).get().then((s) => s.forEach((c) => { const v = /^:v([A-Za-z]{10}):/.exec((c.val() || {}).x || ""); if (v) x.db.ref(ROOT + path.replace(/msgs$/, "voice/") + v[1]).remove().catch(() => {}); c.ref.remove().catch(() => {}); })).catch(() => {});
     return () => q.off("value", f);
   }
   async function here(path, val) {
@@ -82,7 +82,30 @@
       send: (c, n, x) => post("rooms/" + c + "/msgs", { n, x }),
       watch: (c, cb, err) => watch("rooms/" + c + "/msgs", 60, cb, err, 7),
       async name(c) { const x = await start(); return (await x.db.ref(ROOT + "rooms/" + c + "/name").get()).val(); },
-      async setName(c, n) { const x = await start(); await x.db.ref(ROOT + "rooms/" + c + "/name").set(n); },
+      // recordings sit apart from the messages and load only when someone presses play
+      voice: {
+        async put(c, d) { const x = await start(), r = crypto.getRandomValues(new Uint32Array(10)), id = [...r].map((v) => "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"[v % 49]).join(""); await x.db.ref(ROOT.slice(0, -1)).update({ ["rooms/" + c + "/voice/" + id]: { u: x.uid, d, t: x.now }, ["vlast/" + x.uid]: x.now }); return id; },
+        async get(c, id) { const x = await start(); return ((await x.db.ref(ROOT + "rooms/" + c + "/voice/" + id).get()).val() || {}).d; }
+      },
+      grp: {
+        ref: async (c, p) => (await start()).db.ref(ROOT + "rooms/" + c + (p ? "/" + p : "")),
+        async make(c, n, me) { const x = await start(); await x.db.ref(ROOT + "rooms/" + c).update({ name: n, own: x.uid, ["mem/" + x.uid]: me }); },
+        async join(c, me) { const x = await start(); await x.db.ref(ROOT + "rooms/" + c + "/mem/" + x.uid).set(me).catch(() => {}); },
+        async quit(c) { const x = await start(); await x.db.ref(ROOT + "rooms/" + c + "/mem/" + x.uid).remove().catch(() => {}); },
+        async gone(c) { const x = await start(); return !!(await x.db.ref(ROOT + "rooms/" + c + "/out/" + x.uid).get()).val(); },
+        async watch(c, cb) {
+          const x = await start(), offs = [], on = (p, k) => { const q = x.db.ref(ROOT + "rooms/" + c + "/" + p), f = (s) => cb(k, s.val()); q.on("value", f, () => {}); offs.push(() => q.off("value", f)); };
+          on("out/" + x.uid, "gone"); for (const k of ["own", "adm", "set", "mem", "out", "name"]) on(k, k);
+          return () => offs.forEach((f) => f());
+        },
+        async set(c, k, v) { await (await this.ref(c, "set/" + k)).set(v); },
+        async name(c, n) { await (await this.ref(c, "name")).set(n); },
+        async own(c, id) { await (await this.ref(c, "own")).set(id); },
+        async adm(c, id, on) { await (await this.ref(c, "adm/" + id)).set(on ? true : null); },
+        async out(c, id, n) { const r = await this.ref(c); if ((await (await this.ref(c, "adm/" + id)).get()).val()) await this.adm(c, id, false); await r.update({ ["out/" + id]: n, ["mem/" + id]: null, ["who/" + id]: null }); },
+        async back(c, id) { await (await this.ref(c, "out/" + id)).remove(); },
+        async del(c, id) { await (await this.ref(c, "msgs/" + id)).remove(); }
+      },
       async who(c, n, cb) { const off = await here("rooms/" + c + "/who", (y) => ({ n, t: y.now })), x = await start(), q = x.db.ref(ROOT + "rooms/" + c + "/who"), f = (s) => cb(vals(s)); q.on("value", f, () => {}); return () => { q.off("value", f); off(); }; }
     },
     async report(m, where) { const x = await start(); await x.db.ref(ROOT + "reports").push({ by: x.uid, u: m.u, n: String(m.n || "").slice(0, 14), x: String(m.x || "").slice(0, 120), w: where, t: x.now }); }
