@@ -1473,7 +1473,7 @@ const VID=(()=>{let on=0,sc=0,T=0,li=0,lt=0,hold=0,ev=0,src=null,sT=0,vg=null,Q=
    act(){const p=li>=2?'x':li==1?'shop':'';if(p!=this.p){this.p=p;if(p=='shop')phone('shop');else{build(2);state='menu';show(null);$('hud').classList.add('hide')}}if(p=='shop'&&li==1)$('shop').scrollTop=clamp((lt-.4)/dur('g2'),0,1)*560;if(p=='x'&&R()<.06)burst(P.x+rr(-3,3),rr(2.5,4),-P.s+rr(-2,1),[0xd92b1c,0xffc531,0x2f7d32,0x3a9ce0],9)},
    rings(){if(li!=0||lt<1.6)return'';const a=['orders','shop','bonus','chat'],k=(lt-1.6)/Math.max(1,dur('g1')-1.7)*4|0;return`#phone [data-a=${a[clamp(k,0,3)]}]`}}];
  function lamp2(t,a,b){return t>=a&&t<b}
- const load=()=>self.PIZZA_VOICE?Promise.resolve():load.p||=new Promise(f=>{const s=document.createElement('script');s.src='voice.js';s.onload=f;s.onerror=()=>{load.p=null;f()};document.head.appendChild(s);setTimeout(f,6000)});
+ const load=()=>self.PIZZA_VOICE?Promise.resolve():load.p||=new Promise(f=>{const s=document.createElement('script');s.src='voice2.js';s.onload=f;s.onerror=()=>{load.p=null;f()};document.head.appendChild(s);setTimeout(f,6000)});
  async function decode(id){if(buf[id]||!ac||!self.PIZZA_VOICE||!PIZZA_VOICE[id])return buf[id];const b=atob(PIZZA_VOICE[id]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);try{buf[id]=await ac.decodeAudioData(u.buffer)}catch(e){}return buf[id]}
  const quiet=()=>{if(src){try{src.onended=null;src.stop()}catch(e){}src=null}};
  function talk(off=0){quiet();const id=Q.L[li],b=buf[id];if(!b||!ac||off>=b.duration)return;if(!vg){vg=ac.createGain();vg.gain.value=2.6;vg.connect(master)}src=ac.createBufferSource();src.buffer=b;src.connect(vg);src.start(0,off)}
