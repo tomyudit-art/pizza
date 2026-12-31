@@ -67,6 +67,8 @@
   const isOwner = async () => { try { await A.db.ref(ROOT + "reports").limitToFirst(1).get(); return true; } catch (e) { return false; } };
   const aref = (p) => A.db.ref(ROOT + p);
   self.PIZZA_NET.news = async (cb) => { const x = await start(); x.db.ref(ROOT + "news").on("value", (s) => cb(s.val()), () => {}); };
+  // Gifts wait on the server. Taking one is a transaction, so two open tabs cannot both cash it.
+  self.PIZZA_NET.gifts = async (take) => { const x = await start(); x.db.ref(ROOT + "gifts/" + x.uid).on("child_added", async (s) => { const g = s.val(); if (!g || take(0) === false) return; try { const r = await s.ref.transaction((v) => (v === null ? undefined : null)); if (r.committed) take(g.m); } catch (e) {} }, () => {}); };
   self.PIZZA_NET.admin = {
     ready: second,
     async resume() { if (!mem()) return ""; await second(); const u = await new Promise((ok) => { const off = A.auth.onAuthStateChanged((v) => { off(); ok(v); }); }); return u && await isOwner() ? u.email : ""; },
@@ -77,6 +79,7 @@
     delReport: (id) => aref("reports/" + id).remove(),
     delScore: (id) => aref("scores/" + id).remove(),
     async ban(id, n) { await aref("ban/" + id).set(String(n || "שליח").slice(0, 14)); await aref("scores/" + id).remove(); },
+    give: (id, m) => aref("gifts/" + id).push({ m, t: firebase.database.ServerValue.TIMESTAMP }),
     unban: (id) => aref("ban/" + id).remove(),
     bans: async () => { const a = []; (await aref("ban").get()).forEach((c) => { a.push({ id: c.key, n: c.val() }); }); return a; },
     async clearChat() { const a = []; (await aref("quick").get()).forEach((c) => { a.push(c.ref.remove()); }); await Promise.all(a); }
