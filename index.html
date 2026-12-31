@@ -157,7 +157,7 @@ h3{font:700 28px/1 Karantina,Rubik,sans-serif;margin:8px 0 -4px}.goods.two{grid-
 <div id="name" class="ov hide"><div class="card"><header><h2>איך קוראים לך?</h2></header><form class="in" id="nF"><input id="nick" maxlength="14" autocomplete="off" aria-label="השם שלך במשחק" placeholder="השם שלך במשחק"><p style="margin:0" id="nM">השם יופיע בטבלת המובילים וכולם יראו אותו, אז עדיף כינוי.</p><div class="row"><button class="go">מתחילים</button></div></form></div></div>
 <div id="pause" class="ov hide"><div class="card"><header><h2>הפסקה</h2></header><div class="in"><p style="margin:0">גם הפיצה בהפסקה. היא לא מתקררת עכשיו.</p><div class="row"><button class="go" id="pGo">ממשיכים</button><button id="pQuit">לתפריט</button></div></div></div></div>
 
-<script src="online.js"></script>
+<script src="online.js?v=ff023178"></script>
 <script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
  * @license
@@ -1312,7 +1312,7 @@ function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clear
 const inChat=q=>state=='phone'&&pApp=='chat'&&cvw==q;
 const myName=()=>NET.clean(S.nick).slice(0,14)||'שליח';
 /* no two players share a name: the server keeps a list, the second one gets a number */
-async function fixName(){if(!NET||!S.nick)return;if(S.nk!=S.nick){const v=NET.dirty(S.nick)?{ok:false}:await NET.check(S.nick,'name');if(v&&!v.ok){S.nick='שליח';toast('השם הזה לא מתאים. אפשר לבחור שם אחר בהגדרות.')}if(v)S.nk=S.nick;save()}try{const forced=await NET.renamed(),want=forced||S.nick,got=await NET.claim(want);if(forced)NET.renameDone();if(got!=S.nick){S.nick=S.nk=got;save();toast(forced?'מנהל המשחק שינה את השם שלך ל'+got+'.':'השם הזה תפוס, אז אתה '+got+'.')}if(state=='phone'&&(!pApp||pApp=='set'))phone(pApp)}catch(e){}}
+async function fixName(){if(!NET||!S.nick)return;if(NET.dirty&&S.nk!=S.nick){const v=NET.dirty(S.nick)?{ok:false}:await NET.check(S.nick,'name');if(v&&!v.ok){S.nick='שליח';toast('השם הזה לא מתאים. אפשר לבחור שם אחר בהגדרות.')}if(v)S.nk=S.nick;save()}try{const forced=await NET.renamed(),want=forced||S.nick,got=await NET.claim(want);if(forced)NET.renameDone();if(got!=S.nick){S.nick=S.nk=got;save();toast(forced?'מנהל המשחק שינה את השם שלך ל'+got+'.':'השם הזה תפוס, אז אתה '+got+'.')}if(state=='phone'&&(!pApp||pApp=='set'))phone(pApp)}catch(e){}}
 const nameSet=()=>NET?fixName().finally(submit):submit();
 /* friends and groups: every chat is a private room, known only by its code */
 if(!Array.isArray(S.ch))S.ch=[];if(S.room){S.ch.push({c:S.room,n:'החברים שלי',k:'g'});S.room='';save()}S.cs=S.cs||{};
@@ -1411,7 +1411,7 @@ function chatApp(el){cErr='';cOff&&cOff();cOff=null;if(askCode)cvw='join';if(cvw
  $('cB').onclick=()=>openChat(cvw=='add'||cvw=='info'?addTo:'')}
 /* nothing with curses is sent: first the word list on the device, then the AI. If the AI cannot answer, the word list decides */
 const WHY={CURSE:'בלי קללות, בבקשה. ההודעה לא נשלחה.',MEAN:'זה יכול להעליב מישהו. ההודעה לא נשלחה.',SEX:'זה לא מתאים לצ׳אט של ילדים. ההודעה לא נשלחה.'};
-async function fine(t,k){if(NET.dirty(t)){toast(k=='name'?'השם הזה לא מתאים. תבחר שם אחר.':WHY.CURSE);return false}const v=await NET.check(t,k);if(v&&!v.ok){toast(k=='name'?'השם הזה לא מתאים. תבחר שם אחר.':WHY[v.why]||WHY.CURSE);return false}return true}
+async function fine(t,k){if(!NET.dirty)return true;if(NET.dirty(t)){toast(k=='name'?'השם הזה לא מתאים. תבחר שם אחר.':WHY.CURSE);return false}const v=await NET.check(t,k);if(v&&!v.ok){toast(k=='name'?'השם הזה לא מתאים. תבחר שם אחר.':WHY[v.why]||WHY.CURSE);return false}return true}
 let cLast=0;function send(f,ok){if(Date.now()-cLast<1700){toast('רגע, לאט לאט.');return}cLast=Date.now();f().then(()=>ok&&ok(),()=>toast('ההודעה לא נשלחה. ננסה שוב עוד רגע?'))}
 /* ---------- installing as an app ---------- */
 function instUI(){const b=$('mInst');if(b)b.classList.toggle('hide',!INST||INST.done);if(state=='phone'&&(pApp=='inst'||!pApp))phone(INST.done?'':pApp)}
