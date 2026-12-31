@@ -826,8 +826,8 @@ const hagGeo=k=>G('hg'+hagK+k,()=>{const b=new B,C=hag().c,TAU=6.283,bulb=(x,y,z
  if(k=='balloons'){b.m='paint';for(let i=0;i<7;i++){const a=i/6*TAU,r=i<6?.42:0,x=Math.sin(a)*r,z=Math.cos(a)*r,y=2.3+(i<6?i%2*.3:.55);b.sph(.3,C[i%C.length],x,y,z,{sc:[1,1.2,1],s:10,t:8}).cyl(.008,.008,1.9,0xe8e8e8,x/2,y/2,z/2,{s:3,rx:z/y,rz:-x/y})}b.box(.4,.3,.4,0x7d3fc0,0,.15,0)}
  return b.geo()});
 function hagDecor(J,near){const h=hag();if(!h)return;let i=0;
- for(let q=18;q<L+190;q+=24,i++){if(J.some(j=>Math.abs(j-q)<12))continue;decor.push({s:q,hg:i%4==1?'ban':'str',hi:i>>2,x:0,y:0,m:null})}
- i=0;for(let q=17;q<L+190;q+=14,i++)if(!near(q))decor.push({s:q,hg:h.o[(i>>1)%2],x:(i%2?1:-1)*(sea&&!(i%2)?8.1:8.3),y:.15,m:null});
+ for(let q=-126;q<L+190;q+=24,i++){if(J.some(j=>Math.abs(j-q)<12))continue;decor.push({s:q,hg:i%4==1?'ban':'str',hi:i>>2,x:0,y:0,m:null})}
+ i=0;for(let q=-109;q<L+190;q+=14,i++)if(!near(q))decor.push({s:q,hg:h.o[(i>>1)%2],x:(i%2?1:-1)*(sea&&!(i%2)?8.1:8.3),y:.15,m:null});
  if(!S.low)for(const d of[...decor])if(d.sd&&d.i!==undefined&&!d.jr&&d.i<100)decor.push({s:d.s,hg:'gar',x:d.sd*11.45,y:3.92,m:null})}
 /* fireworks over the roofs */
 let fwT=1;function hagView(dt){const h=hag();if(!h||!h.fw||S.low||F.on||!dt)return;fwT-=dt;if(fwT>0)return;fwT=rr(.8,1.9);const mn=!live()&&!boss,x=rr(-16,16),y=mn?rr(9,14):rr(17,25),z=mn?rr(14,24):rr(-55,-38),c=pick(h.c);for(let i=0;i<18;i++){const a=i/18*6.283,e=rr(.6,1);puff(P.x+x,y,-P.s+z*(mn?1:1),{c:i%3?c:0xffffff,vx:Math.cos(a)*8*e,vy:Math.sin(a)*8*e+2,vz:rr(-3,3)-(mn?0:P.v),g:5,s:.95,gr:-.5,op:1,l:1.3})}}
