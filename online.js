@@ -59,6 +59,29 @@
     async report(m, where) { const x = await start(); await x.db.ref(ROOT + "reports").push({ by: x.uid, u: m.u, n: String(m.n || "").slice(0, 14), x: String(m.x || "").slice(0, 120), w: where, t: x.now }); }
   };
 
+  // The owner signs in with Google in a second, separate connection, so the player identity stays as it was.
+  // Being shown the admin screen proves nothing: every action below is allowed or refused by the database rules.
+  let A = null;
+  const second = async () => { if (A) return A; await start(); const a = firebase.initializeApp(cfg, "admin"); return (A = { auth: a.auth(), db: a.database() }); };
+  const FLAG = "pizzaAdmin", mem = (v) => { try { if (v === undefined) return localStorage.getItem(FLAG); v ? localStorage.setItem(FLAG, "1") : localStorage.removeItem(FLAG); } catch (e) { return null; } };
+  const isOwner = async () => { try { await A.db.ref(ROOT + "reports").limitToFirst(1).get(); return true; } catch (e) { return false; } };
+  const aref = (p) => A.db.ref(ROOT + p);
+  self.PIZZA_NET.news = async (cb) => { const x = await start(); x.db.ref(ROOT + "news").on("value", (s) => cb(s.val()), () => {}); };
+  self.PIZZA_NET.admin = {
+    ready: second,
+    async resume() { if (!mem()) return ""; await second(); const u = await new Promise((ok) => { const off = A.auth.onAuthStateChanged((v) => { off(); ok(v); }); }); return u && await isOwner() ? u.email : ""; },
+    signIn() { const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return A.auth.signInWithPopup(p).then(async (r) => { if (await isOwner()) { mem(1); return r.user.email; } await A.auth.signOut(); return ""; }); },
+    async signOut() { mem(null); await A.auth.signOut(); },
+    say: (t) => aref("news").set(t ? { x: t, t: firebase.database.ServerValue.TIMESTAMP } : null),
+    reports: async () => vals(await aref("reports").limitToLast(50).get()).reverse(),
+    delReport: (id) => aref("reports/" + id).remove(),
+    delScore: (id) => aref("scores/" + id).remove(),
+    async ban(id, n) { await aref("ban/" + id).set(String(n || "שליח").slice(0, 14)); await aref("scores/" + id).remove(); },
+    unban: (id) => aref("ban/" + id).remove(),
+    bans: async () => { const a = []; (await aref("ban").get()).forEach((c) => { a.push({ id: c.key, n: c.val() }); }); return a; },
+    async clearChat() { const a = []; (await aref("quick").get()).forEach((c) => { a.push(c.ref.remove()); }); await Promise.all(a); }
+  };
+
   // installing
   const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const inst = (self.PIZZA_INSTALL = { ev: null, done: standalone(), change: null, ios: /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1), android: /Android/.test(navigator.userAgent) });
