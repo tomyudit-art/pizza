@@ -72,6 +72,10 @@
       send: (n, x) => post("all", { n, x }),
       async watch(cb, fl, err) { const x = await start(), off = await watch("all", 60, cb, err), q = x.db.ref(ROOT + "flag"), f = (s) => fl(s.val()); q.on("value", f, () => {}); return () => { off(); q.off("value", f); }; }
     },
+    // a request holds only a name and a room code; the other side decides
+    async ask(id, m) { const x = await start(); await x.db.ref(ROOT + "req/" + id + "/" + x.uid).set({ ...m, t: x.now }); },
+    async asks(cb) { const x = await start(); x.db.ref(ROOT + "req/" + x.uid).limitToLast(20).on("value", (s) => cb(vals(s)), () => {}); },
+    async askDone(id) { const x = await start(); await x.db.ref(ROOT + "req/" + x.uid + "/" + id).remove().catch(() => {}); },
     async flag(id) { const x = await start(); await x.db.ref(ROOT + "flag/" + id + "/" + x.uid).set(true).catch(() => {}); },
     room: {
       code() { const a = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", r = crypto.getRandomValues(new Uint32Array(6)); return [...r].map((v) => a[v % a.length]).join(""); },
