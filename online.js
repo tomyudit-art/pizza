@@ -49,6 +49,12 @@
     x.db.ref(ROOT + path).orderByChild("t").endAt(Date.now() - 864e5 * days).limitToFirst(20).get().then((s) => s.forEach((c) => { const v = /^:v([A-Za-z]{10}):/.exec((c.val() || {}).x || ""); if (v) x.db.ref(ROOT + path.replace(/msgs$/, "voice/") + v[1]).remove().catch(() => {}); c.ref.remove().catch(() => {}); })).catch(() => {});
     return () => q.off("value", f);
   }
+  const AL = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", rid = () => [...crypto.getRandomValues(new Uint32Array(10))].map((v) => AL[v % 49]).join("");
+  let vq = Promise.resolve(), vt = 0;
+  // notifications: the browser gives an address, the game's server seals it, and each of this player's rooms keeps the sealed form
+  const API = "https://pizza-boeret.pages.dev/api/", PK = "BAv6FlkXhdnl17UJvzIYZdNJ0Sa3EZVVUPdhFmKnE_cHrk98vBKZ7frT0djLtwWf2ewfWFHBytlwihgtenxA2V4";
+  const api = async (p, b) => { const r = await fetch(API + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }); if (!r.ok) throw Error("api"); return r.json(); };
+  const place = (c, id) => { let a = 5381, b = 52711; for (const h of c + "|" + id) { a = Math.imul(a, 33) ^ h.charCodeAt(0); b = Math.imul(b, 31) + h.charCodeAt(0) | 0; } let s = ""; for (let i = 0; i < 10; i++) { const v = (i < 5 ? a : b) >>> 0; s += AL[Math.floor(v / 49 ** (i % 5)) % 49]; } return s; };
   async function here(path, val) {
     const x = await start(), ref = x.db.ref(ROOT + path + "/" + x.uid), f = (s) => { if (s.val()) { ref.onDisconnect().remove(); ref.set(val(x)).catch(() => {}); } }, c = x.db.ref(".info/connected");
     c.on("value", f); return () => { c.off("value", f); ref.onDisconnect().cancel(); ref.remove().catch(() => {}); };
@@ -100,7 +106,15 @@
       async name(c) { const x = await start(); return (await x.db.ref(ROOT + "rooms/" + c + "/name").get()).val(); },
       // recordings sit apart from the messages and load only when someone presses play
       voice: {
-        async put(c, d) { const x = await start(), r = crypto.getRandomValues(new Uint32Array(10)), id = [...r].map((v) => "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"[v % 49]).join(""); await x.db.ref(ROOT.slice(0, -1)).update({ ["rooms/" + c + "/voice/" + id]: { u: x.uid, d, t: x.now }, ["vlast/" + x.uid]: x.now }); return id; },
+        // the same place also carries the short technical notes of a live call and the sealed address for notifications
+        put: (c, d, id = rid()) => (vq = vq.catch(() => {}).then(async () => {
+          const x = await start(), w = vt + 3200 - Date.now(); if (w > 0) await new Promise((f) => setTimeout(f, w));
+          const ref = x.db.ref(ROOT + "rooms/" + c + "/voice/" + id), up = () => { vt = Date.now(); return x.db.ref(ROOT.slice(0, -1)).update({ ["rooms/" + c + "/voice/" + id]: { u: x.uid, d, t: x.now }, ["vlast/" + x.uid]: x.now }); };
+          await ref.remove().catch(() => {}); try { await up(); } catch (e) { await new Promise((f) => setTimeout(f, 3300)); await up(); } return id;
+        })),
+        note: (o) => "data:audio/x-note;base64," + btoa(unescape(encodeURIComponent(JSON.stringify(o)))),
+        read: (d) => { try { return JSON.parse(decodeURIComponent(escape(atob(/^data:audio\/x-note;base64,(.+)$/.exec(d)[1])))); } catch (e) { return null; } },
+        async del(c, id) { const x = await start(); await x.db.ref(ROOT + "rooms/" + c + "/voice/" + id).remove().catch(() => {}); },
         async get(c, id) { const x = await start(); return ((await x.db.ref(ROOT + "rooms/" + c + "/voice/" + id).get()).val() || {}).d; }
       },
       grp: {
@@ -124,6 +138,21 @@
       },
       async who(c, n, cb) { const off = await here("rooms/" + c + "/who", (y) => ({ n, t: y.now })), x = await start(), q = x.db.ref(ROOT + "rooms/" + c + "/who"), f = (s) => cb(vals(s)); q.on("value", f, () => {}); return () => { q.off("value", f); off(); }; }
     },
+    push: {
+      can: () => "serviceWorker" in navigator && "PushManager" in self && "Notification" in self,
+      async on() {
+        const g = await navigator.serviceWorker.ready; let s = await g.pushManager.getSubscription(); const k = Uint8Array.from(atob(PK.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+        if (s && s.options && s.options.applicationServerKey && btoa(String.fromCharCode(...new Uint8Array(s.options.applicationServerKey))) !== btoa(String.fromCharCode(...k))) { await s.unsubscribe(); s = null; }
+        return (s || await g.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k })).toJSON();
+      },
+      async off() { const g = await navigator.serviceWorker.ready, s = await g.pushManager.getSubscription(); if (s) await s.unsubscribe(); },
+      seal: async (s, r) => (await api("seal", { s: { endpoint: s.endpoint, keys: s.keys }, r })).b,
+      async keep(c, b) { const x = await start(); await self.PIZZA_NET.room.voice.put(c, self.PIZZA_NET.room.voice.note({ b }), place(c, x.uid)); },
+      async drop(c) { const x = await start(); await self.PIZZA_NET.room.voice.del(c, place(c, x.uid)); },
+      async find(c, id) { const o = self.PIZZA_NET.room.voice.read(await self.PIZZA_NET.room.voice.get(c, place(c, id))); return o && typeof o.b === "string" ? o.b : ""; },
+      send: (b, k) => api("push", { b, k })
+    },
+    async clock() { const x = await start(); return (await x.db.ref(".info/serverTimeOffset").get().catch(() => null))?.val() || 0; },
     async report(m, where) { const x = await start(); await x.db.ref(ROOT + "reports").push({ by: x.uid, u: m.u, n: String(m.n || "").slice(0, 14), x: String(m.x || "").slice(0, 120), w: where, t: x.now }); }
   };
 
