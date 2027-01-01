@@ -66,6 +66,7 @@
     async save(row) { const x = await start(); await x.db.ref(ROOT + "scores/" + x.uid).set({ ...row, at: x.now }); return x.uid; },
     async mine() { const x = await start(); return (await x.db.ref(ROOT + "scores/" + x.uid).get()).val(); },
     async top() { const x = await start(), m = {}; for (const f of ["money", "k", "boss"]) for (const r of vals(await x.db.ref(ROOT + "scores").orderByChild(f).limitToLast(50).get())) m[r.id] = r; return { uid: x.uid, rows: Object.values(m) }; },
+    async players() { const x = await start(); return { uid: x.uid, rows: vals(await x.db.ref(ROOT + "scores").orderByChild("money").limitToLast(1000).get()).reverse() }; },
     async online(cb) { const x = await start(); await here("on", (y) => y.now); x.db.ref(ROOT + "on").limitToLast(500).on("value", (s) => cb(s.numChildren()), () => {}); },
     // the first player with a name keeps it, the next one gets a number
     async claim(n) {
