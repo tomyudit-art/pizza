@@ -52,7 +52,12 @@
     c.on("value", f); return () => { c.off("value", f); ref.onDisconnect().cancel(); ref.remove().catch(() => {}); };
   }
 
+  // A player's number is worked out from the sign-in id, so nobody picks it and nothing stored can change it.
+  // It is a label for the admin to find people by. It opens nothing and must never be used as a password.
+  const pnum = (id) => { let a = 2166136261, b = 5381; for (const c of String(id)) { a = Math.imul(a ^ c.charCodeAt(0), 16777619) >>> 0; b = (Math.imul(b, 33) ^ c.charCodeAt(0)) >>> 0; } return String(10000000 + ((a % 9000) * 10000 + (b % 10000)) % 90000000); };
+
   self.PIZZA_NET = {
+    async number() { return pnum((await start()).uid); },
     start, clean, personal, social, dirty,
     check: (t, k) => ask("check", { t, k }, 5000), checkVoice: (d) => ask("voice", { d }, 12000),
     async save(row) { const x = await start(); await x.db.ref(ROOT + "scores/" + x.uid).set({ ...row, at: x.now }); return x.uid; },
@@ -130,6 +135,14 @@
   self.PIZZA_NET.gifts = async (take) => { const x = await start(); x.db.ref(ROOT + "gifts/" + x.uid).on("child_added", async (s) => { const g = s.val(); if (!g || take(0) === false) return; try { const r = await s.ref.transaction((v) => (v === null ? undefined : null)); if (r.committed) take(g.m); } catch (e) {} }, () => {}); };
   self.PIZZA_NET.admin = {
     ready: second,
+    number: pnum,
+    // everyone who ever joined: the score table, plus names that have no score yet
+    async players() {
+      const [s, n] = await Promise.all([aref("scores").get(), aref("names").get()]), m = {}, all = n.val() || {};
+      for (const r of vals(s)) m[r.id] = r;
+      for (const k in all) if (!m[all[k]]) m[all[k]] = { id: all[k], name: k, money: 0, boss: 0 };
+      return Object.values(m).map((r) => ({ ...r, num: pnum(r.id) }));
+    },
     async resume() { if (!mem()) return ""; await second(); const u = await new Promise((ok) => { const off = A.auth.onAuthStateChanged((v) => { off(); ok(v); }); }); return u && await isOwner() ? u.email : ""; },
     signIn() { const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return A.auth.signInWithPopup(p).then(async (r) => { if (await isOwner()) { mem(1); return r.user.email; } await A.auth.signOut(); return ""; }); },
     async signOut() { mem(null); await A.auth.signOut(); },
