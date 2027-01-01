@@ -35,6 +35,8 @@
   const social = (t) => /(דיסקורד|אינסטה|אינסטגרם|טלגרם|סנאפ|ווטסאפ|וואטסאפ|וואצאפ|טיקטוק|פייסבוק|discord|insta|telegram|snap|whats|tiktok|facebook|איפה את[הי]? גר|בן כמה|בת כמה|הכתובת שלי|המספר שלי|מה המספר|בית ספר|תמונה שלך|אני גר ב|ניפגש)/i.test(t);
   const nkey = (n) => String(n).toLowerCase().replace(/[.#$\[\]\/\s\u0000-\u001f]/g, "") || "x";
 
+  const numOf = (id) => { let h = 2166136261; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return String(100000 + (h >>> 0) % 900000); };
+
   // write a message and the sender's "last" stamp together: the rules allow one every 1.5 seconds
   async function post(path, msg) {
     const x = await start(), id = x.db.ref(ROOT + path).push().key;
@@ -52,13 +54,14 @@
     c.on("value", f); return () => { c.off("value", f); ref.onDisconnect().cancel(); ref.remove().catch(() => {}); };
   }
 
-  // A player's number is worked out from the sign-in id, so nobody picks it and nothing stored can change it.
-  // It is a label for the admin to find people by. It opens nothing and must never be used as a password.
-  const pnum = (id) => { let a = 2166136261, b = 5381; for (const c of String(id)) { a = Math.imul(a ^ c.charCodeAt(0), 16777619) >>> 0; b = (Math.imul(b, 33) ^ c.charCodeAt(0)) >>> 0; } return String(10000000 + ((a % 9000) * 10000 + (b % 10000)) % 90000000); };
-
   self.PIZZA_NET = {
-    async number() { return pnum((await start()).uid); },
-    start, clean, personal, social, dirty,
+    start, clean, personal, social, dirty, numOf,
+    async byNum(n) {
+      const x = await start(), all = (await x.db.ref(ROOT + "names").get()).val() || {}, ids = new Map();
+      for (const k in all) if (numOf(all[k]) === n) ids.set(all[k], k);
+      if (!ids.size) for (const q of (await self.PIZZA_NET.top()).rows) if (numOf(q.id) === n) ids.set(q.id, q.name);
+      return Promise.all([...ids].map(async ([id, k]) => ({ id, me: id === x.uid, n: (await x.db.ref(ROOT + "scores/" + id + "/name").get()).val() || k })));
+    },
     check: (t, k) => ask("check", { t, k }, 5000), checkVoice: (d) => ask("voice", { d }, 12000),
     async save(row) { const x = await start(); await x.db.ref(ROOT + "scores/" + x.uid).set({ ...row, at: x.now }); return x.uid; },
     async mine() { const x = await start(); return (await x.db.ref(ROOT + "scores/" + x.uid).get()).val(); },
@@ -135,14 +138,6 @@
   self.PIZZA_NET.gifts = async (take) => { const x = await start(); x.db.ref(ROOT + "gifts/" + x.uid).on("child_added", async (s) => { const g = s.val(); if (!g || take(0) === false) return; try { const r = await s.ref.transaction((v) => (v === null ? undefined : null)); if (r.committed) take(g.m); } catch (e) {} }, () => {}); };
   self.PIZZA_NET.admin = {
     ready: second,
-    number: pnum,
-    // everyone who ever joined: the score table, plus names that have no score yet
-    async players() {
-      const [s, n] = await Promise.all([aref("scores").get(), aref("names").get()]), m = {}, all = n.val() || {};
-      for (const r of vals(s)) m[r.id] = r;
-      for (const k in all) if (!m[all[k]]) m[all[k]] = { id: all[k], name: k, money: 0, boss: 0 };
-      return Object.values(m).map((r) => ({ ...r, num: pnum(r.id) }));
-    },
     async resume() { if (!mem()) return ""; await second(); const u = await new Promise((ok) => { const off = A.auth.onAuthStateChanged((v) => { off(); ok(v); }); }); return u && await isOwner() ? u.email : ""; },
     signIn() { const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return A.auth.signInWithPopup(p).then(async (r) => { if (await isOwner()) { mem(1); return r.user.email; } await A.auth.signOut(); return ""; }); },
     async signOut() { mem(null); await A.auth.signOut(); },
