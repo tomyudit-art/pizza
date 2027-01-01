@@ -88,6 +88,7 @@
     },
     // a request holds only a name and a room code; the other side decides
     async ask(id, m) { const x = await start(); await x.db.ref(ROOT + "req/" + id + "/" + x.uid).set({ ...m, t: x.now }); },
+    async unask(id) { const x = await start(); await x.db.ref(ROOT + "req/" + id + "/" + x.uid).remove().catch(() => {}); },
     async asks(cb) { const x = await start(); x.db.ref(ROOT + "req/" + x.uid).limitToLast(20).on("value", (s) => cb(vals(s)), () => {}); },
     async askDone(id) { const x = await start(); await x.db.ref(ROOT + "req/" + x.uid + "/" + id).remove().catch(() => {}); },
     async flag(id) { const x = await start(); await x.db.ref(ROOT + "flag/" + id + "/" + x.uid).set(true).catch(() => {}); },
