@@ -52,7 +52,7 @@
   const AL = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", rid = () => [...crypto.getRandomValues(new Uint32Array(10))].map((v) => AL[v % 49]).join("");
   let vq = Promise.resolve(), vt = 0;
   // notifications: the browser gives an address, the game's server seals it, and each of this player's rooms keeps the sealed form
-  const API = "https://pizza-boeret.pages.dev/api/", PK = "BAv6FlkXhdnl17UJvzIYZdNJ0Sa3EZVVUPdhFmKnE_cHrk98vBKZ7frT0djLtwWf2ewfWFHBytlwihgtenxA2V4";
+  const API = "https://pizza-boeret.pages.dev/api/", PK = "BAOZ_on5qhHqfFn-AwMYC5jPDQAX7vMGYLd_j0_S1Qg_caKLXxzZ6heTB3WNLHd5ofDNJyawwW7hphTGKv4f5FU";
   const api = async (p, b) => { const r = await fetch(API + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }); if (!r.ok) throw Error("api"); return r.json(); };
   const place = (c, id) => { let a = 5381, b = 52711; for (const h of c + "|" + id) { a = Math.imul(a, 33) ^ h.charCodeAt(0); b = Math.imul(b, 31) + h.charCodeAt(0) | 0; } let s = ""; for (let i = 0; i < 10; i++) { const v = (i < 5 ? a : b) >>> 0; s += AL[Math.floor(v / 49 ** (i % 5)) % 49]; } return s; };
   async function here(path, val) {
